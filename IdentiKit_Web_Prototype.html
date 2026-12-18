@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IdentiKit Web — Інтерактивний прототип «Створення фоторобота»</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; display: flex; flex-direction: column; height: 100vh; }
+    header {
+      background: #1e293b; border-bottom: 1px solid #334155;
+      padding: 12px 20px; display: flex; align-items: center; justify-content: space-between;
+    }
+    header h1 { margin: 0; font-size: 16px; }
+    .case-input {
+      background: #0f172a; border: 1px solid #475569; color: #f8fafc;
+      padding: 6px 10px; border-radius: 6px; width: 160px; margin-left: 8px;
+    }
+    .btn {
+      background: #334155; color: #f8fafc; border: none; padding: 8px 14px;
+      border-radius: 6px; cursor: pointer; font-weight: 600; margin-left: 6px;
+    }
+    .btn:hover { background: #475569; }
+    .btn-primary { background: #2563eb; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-accent { background: #0f766e; }
+    main { flex: 1; display: grid; grid-template-columns: 260px 1fr 270px; overflow: hidden; }
+    aside { background: #1e293b; padding: 16px; overflow-y: auto; border-right: 1px solid #334155; }
+    aside.right { border-right: none; border-left: 1px solid #334155; }
+    h2 { font-size: 13px; text-transform: uppercase; color: #94a3b8; margin: 0 0 12px; letter-spacing: 0.04em; }
+    .cat-btn {
+      width: 100%; text-align: left; padding: 9px 12px; margin-bottom: 6px;
+      background: #0f172a; color: #e2e8f0; border: 1px solid #334155;
+      border-radius: 6px; cursor: pointer; font-size: 13px;
+    }
+    .cat-btn.active { background: #2563eb; border-color: #3b82f6; color: #fff; font-weight: 600; }
+    .variant-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .var-btn {
+      background: #0f172a; color: #f8fafc; border: 1px solid #475569;
+      border-radius: 6px; padding: 10px 4px; cursor: pointer; font-size: 12px;
+    }
+    .var-btn.active { border-color: #3b82f6; background: #1e3a8a; }
+    .stage { display: flex; align-items: center; justify-content: center; background: #0b1120; padding: 16px; }
+    canvas { background: #f8fafc; border-radius: 8px; box-shadow: 0 12px 30px rgba(0,0,0,0.45); max-height: 100%; }
+    label { display: block; font-size: 12px; color: #cbd5e1; margin-top: 12px; }
+    input[type=range] { width: 100%; margin-top: 4px; accent-color: #3b82f6; }
+    .hint { font-size: 11px; color: #94a3b8; margin-top: 14px; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <header>
+    <div style="display:flex;align-items:center;">
+      <h1>IdentiKit Web — Фоторобот</h1>
+      <span style="margin-left:16px;font-size:13px;color:#94a3b8;">Справа №:</span>
+      <input id="caseNo" class="case-input" value="2026-041" />
+    </div>
+    <div>
+      <button class="btn" onclick="undo()">Undo</button>
+      <button class="btn" onclick="resetAll()">Скинути</button>
+      <button class="btn btn-accent" onclick="toggleCompare()">Порівняти</button>
+      <button class="btn btn-primary" onclick="exportPNG()">Експорт PNG</button>
+    </div>
+  </header>
+
+  <main>
+    <aside>
+      <h2>Каталог елементів (OOI)</h2>
+      <div id="categories"></div>
+      <h2 style="margin-top:18px;">Варіанти форми</h2>
+      <div id="variants" class="variant-grid"></div>
+      <p class="hint">Оберіть категорію та варіант. Змінюйте позицію, масштаб і нахил активного шару праворуч.</p>
+    </aside>
+
+    <div class="stage">
+      <canvas id="canvas" width="420" height="540"></canvas>
+    </div>
+
+    <aside class="right">
+      <h2>Властивості шару</h2>
+      <div id="activeLabel" style="font-weight:600;color:#60a5fa;font-size:14px;">Очі</div>
+      <label>Масштаб: <span id="valScale">1.0</span>x
+        <input id="ctrlScale" type="range" min="0.7" max="1.4" step="0.05" value="1" oninput="updateProp('scale', +this.value)" />
+      </label>
+      <label>Зсув по Y: <span id="valY">0</span> px
+        <input id="ctrlY" type="range" min="-35" max="35" step="1" value="0" oninput="updateProp('dy', +this.value)" />
+      </label>
+      <label>Зсув по X: <span id="valX">0</span> px
+        <input id="ctrlX" type="range" min="-30" max="30" step="1" value="0" oninput="updateProp('dx', +this.value)" />
+      </label>
+      <label>Прозорість: <span id="valOp">100</span>%
+        <input id="ctrlOp" type="range" min="0.4" max="1" step="0.05" value="1" oninput="updateProp('opacity', +this.value)" />
+      </label>
+      <button class="btn" style="width:100%;margin:16px 0 0;" onclick="toggleMirror()">Віддзеркалити</button>
+      <p class="hint" id="statusHint">Режим: Редагування (GUI + OOI)</p>
+    </aside>
+  </main>
+
+  <script>
+    const cats = [
+      { id: 'face', name: '1. Форма обличчя' },
+      { id: 'hair', name: '2. Зачіска' },
+      { id: 'brows', name: '3. Брови' },
+      { id: 'eyes', name: '4. Очі' },
+      { id: 'nose', name: '5. Ніс' },
+      { id: 'mouth', name: '6. Губи' },
+      { id: 'extra', name: '7. Особливі прикмети' }
+    ];
+
+    const defaultState = () => ({
+      face:  { variant: 0, scale: 1, dx: 0, dy: 0, opacity: 1, mirror: false },
+      hair:  { variant: 0, scale: 1, dx: 0, dy: 0, opacity: 1, mirror: false },
+      brows: { variant: 0, scale: 1, dx: 0, dy: 0, opacity: 1, mirror: false },
+      eyes:  { variant: 0, scale: 1, dx: 0, dy: 0, opacity: 1, mirror: false },
+      nose:  { variant: 0, scale: 1, dx: 0, dy: 0, opacity: 1, mirror: false },
+      mouth: { variant: 0, scale: 1, dx: 0, dy: 0, opacity: 1, mirror: false },
+      extra: { variant: 0, scale: 1, dx: 0, dy: 0, opacity: 1, mirror: false }
+    });
+
+    let state = defaultState();
+    let history = [];
+    let activeCat = 'eyes';
+    let compareMode = false;
+
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    function pushHistory() {
+      history.push(JSON.parse(JSON.stringify(state)));
+      if (history.length > 25) history.shift();
+    }
+
+    function undo() {
+      if (history.length === 0) return;
+      state = history.pop();
+      syncControls();
+      render();
+    }
+
+    function resetAll() {
+      pushHistory();
+      state = defaultState();
+      syncControls();
+      render();
+    }
+
+    function toggleCompare() {
+      compareMode = !compareMode;
+      document.getElementById('statusHint').innerText = compareMode
+        ? 'Режим: Порівняння (показано базовий ескіз)'
+        : 'Режим: Редагування (GUI + OOI)';
+      render();
+    }
+
+    function selectCat(id) {
+      activeCat = id;
+      renderUI();
+      syncControls();
+      render();
+    }
+
+    function selectVariant(v) {
+      pushHistory();
+      state[activeCat].variant = v;
+      renderUI();
+      render();
+    }
+
+    function updateProp(key, val) {
+      state[activeCat][key] = val;
+      syncLabels();
+      render();
+    }
+
+    function toggleMirror() {
+      pushHistory();
+      state[activeCat].mirror = !state[activeCat].mirror;
+      render();
+    }
+
+    function syncLabels() {
+      const s = state[activeCat];
+      document.getElementById('valScale').innerText = s.scale.toFixed(2);
+      document.getElementById('valY').innerText = s.dy;
+      document.getElementById('valX').innerText = s.dx;
+      document.getElementById('valOp').innerText = Math.round(s.opacity * 100);
+    }
+
+    function syncControls() {
+      const cat = cats.find(c => c.id === activeCat);
+      document.getElementById('activeLabel').innerText = cat.name;
+      const s = state[activeCat];
+      document.getElementById('ctrlScale').value = s.scale;
+      document.getElementById('ctrlY').value = s.dy;
+      document.getElementById('ctrlX').value = s.dx;
+      document.getElementById('ctrlOp').value = s.opacity;
+      syncLabels();
+    }
+
+    function renderUI() {
+      const catEl = document.getElementById('categories');
+      catEl.innerHTML = cats.map(c =>
+        `<button class="cat-btn ${c.id===activeCat?'active':''}" onclick="selectCat('${c.id}')">${c.name}</button>`
+      ).join('');
+      const varEl = document.getElementById('variants');
+      const labels = activeCat === 'extra' ? ['Немає', 'Окуляри', 'Шрам'] : ['Тип 1', 'Тип 2', 'Тип 3'];
+      varEl.innerHTML = labels.map((lbl, idx) =>
+        `<button class="var-btn ${state[activeCat].variant===idx?'active':''}" onclick="selectVariant(${idx})">${lbl}</button>`
+      ).join('');
+    }
+
+    function drawWithLayer(layer, drawFn) {
+      ctx.save();
+      ctx.translate(210 + layer.dx, 255 + layer.dy);
+      ctx.scale((layer.mirror ? -1 : 1) * layer.scale, layer.scale);
+      ctx.globalAlpha = layer.opacity;
+      drawFn();
+      ctx.restore();
+    }
+
+    function render() {
+      const src = compareMode ? defaultState() : state;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Hair
+      drawWithLayer(src.hair, () => {
+        ctx.fillStyle = '#334155';
+        if (src.hair.variant === 0) {
+          ctx.beginPath(); ctx.ellipse(0, -65, 112, 110, 0, 0, Math.PI*2); ctx.fill();
+        } else if (src.hair.variant === 1) {
+          ctx.beginPath(); ctx.ellipse(0, -40, 128, 155, 0, 0, Math.PI*2); ctx.fill();
+        } else {
+          ctx.beginPath(); ctx.ellipse(0, -90, 102, 70, 0, 0, Math.PI*2); ctx.fill();
+        }
+      });
+
+      // Face
+      drawWithLayer(src.face, () => {
+        ctx.fillStyle = '#fde68a';
+        ctx.strokeStyle = '#1f2937';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        if (src.face.variant === 0) ctx.ellipse(0, 0, 95, 130, 0, 0, Math.PI*2);
+        else if (src.face.variant === 1) ctx.ellipse(0, 0, 105, 120, 0, 0, Math.PI*2);
+        else ctx.roundRect(-92, -125, 184, 250, 56);
+        ctx.fill(); ctx.stroke();
+      });
+
+      // Brows
+      drawWithLayer(src.brows, () => {
+        ctx.strokeStyle = '#1f2937';
+        ctx.lineWidth = src.brows.variant === 2 ? 7 : 4.5;
+        ctx.lineCap = 'round';
+        const lift = src.brows.variant === 1 ? -8 : 0;
+        ctx.beginPath(); ctx.moveTo(-56, -34 + lift); ctx.lineTo(-18, -42); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(18, -42); ctx.lineTo(56, -34 + lift); ctx.stroke();
+      });
+
+      // Eyes
+      drawWithLayer(src.eyes, () => {
+        ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 2.5;
+        const h = src.eyes.variant === 1 ? 14 : (src.eyes.variant === 2 ? 8 : 11);
+        for (const ex of [-36, 36]) {
+          ctx.beginPath(); ctx.ellipse(ex, -14, 19, h, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#1f2937';
+          ctx.beginPath(); ctx.arc(ex, -14, 5.5, 0, Math.PI*2); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+        }
+      });
+
+      // Nose
+      drawWithLayer(src.nose, () => {
+        ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 2.8; ctx.lineCap = 'round';
+        ctx.beginPath();
+        if (src.nose.variant === 0) { ctx.moveTo(0, -10); ctx.lineTo(-9, 32); ctx.lineTo(9, 32); }
+        else if (src.nose.variant === 1) { ctx.moveTo(0, -12); ctx.lineTo(0, 34); ctx.moveTo(-14, 34); ctx.lineTo(14, 34); }
+        else { ctx.moveTo(0, -10); ctx.quadraticCurveTo(-18, 22, -6, 34); ctx.lineTo(8, 34); }
+        ctx.stroke();
+      });
+
+      // Mouth
+      drawWithLayer(src.mouth, () => {
+        ctx.strokeStyle = '#991b1b'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+        ctx.beginPath();
+        if (src.mouth.variant === 0) { ctx.moveTo(-30, 68); ctx.quadraticCurveTo(0, 76, 30, 68); }
+        else if (src.mouth.variant === 1) { ctx.moveTo(-32, 68); ctx.lineTo(32, 68); }
+        else { ctx.moveTo(-28, 72); ctx.quadraticCurveTo(0, 62, 28, 72); }
+        ctx.stroke();
+      });
+
+      // Extra
+      drawWithLayer(src.extra, () => {
+        if (src.extra.variant === 1) {
+          ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3.2;
+          ctx.strokeRect(-62, -29, 50, 30);
+          ctx.strokeRect(12, -29, 50, 30);
+          ctx.beginPath(); ctx.moveTo(-12, -16); ctx.lineTo(12, -16); ctx.stroke();
+        } else if (src.extra.variant === 2) {
+          ctx.strokeStyle = '#b91c1c'; ctx.lineWidth = 2.6;
+          ctx.beginPath(); ctx.moveTo(26, 20); ctx.lineTo(48, 56); ctx.stroke();
+        }
+      });
+
+      // Stamp
+      ctx.fillStyle = '#475569';
+      ctx.font = '13px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      const caseNo = document.getElementById('caseNo').value || 'N/A';
+      ctx.fillText(`Справа № ${caseNo}  |  ${compareMode ? 'Базовий ескіз' : 'Чернетка фоторобота'}`, 210, 515);
+    }
+
+    function exportPNG() {
+      const link = document.createElement('a');
+      link.download = `fotorobot_${document.getElementById('caseNo').value || 'sketch'}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    }
+
+    renderUI();
+    syncControls();
+    render();
+  </script>
+</body>
+</html>
